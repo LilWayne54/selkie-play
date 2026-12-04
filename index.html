@@ -165,6 +165,22 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 .wclose{top:calc(14px + env(safe-area-inset-top))!important}
 @media (max-width:600px){.card,.mframe,.ghost{width:50px}.logo .s{font-size:19px}}
 @media (prefers-reduced-motion:reduce){.tray,.mframe,.tl{transition:none}}
+/* phones: the dossier is a sheet that peeks from the bottom; pull it up only if you want to */
+.grab{display:none}
+@media (max-width:600px){
+  .tray{--peek:calc(104px + env(safe-area-inset-bottom));top:auto;left:0;right:0;width:auto;height:min(74vh,600px);border-left:0;border-top:1px solid rgba(255,255,255,.9);border-radius:20px 20px 0 0;box-shadow:0 -20px 40px -30px rgba(20,60,55,.55);padding:0 20px calc(22px + env(safe-area-inset-bottom));transform:translateY(104%);overflow:hidden}
+  .tray.open{transform:translateY(calc(100% - var(--peek)))}
+  .tray.open.full{transform:none;overflow:auto}
+  .tray.drag{transition:none}
+  .grab{display:block;position:sticky;top:0;margin:0 -20px;height:26px;touch-action:none;cursor:grab;background:inherit;z-index:1}
+  .grab::after{content:'';position:absolute;left:50%;top:10px;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:var(--line)}
+  .tray .kind{touch-action:none}
+  .tray input.nm{margin-bottom:18px}
+  .tray .portrait,.tray .portrait.wide{aspect-ratio:auto;height:min(34vh,260px)}
+  body.trayopen .tl{right:14px;bottom:calc(114px + env(safe-area-inset-bottom))}
+  body.trayfull .tl{display:none}
+  body.trayopen .toast{bottom:calc(124px + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -411,9 +427,19 @@ function openTray(){const s=st();let body='',kindL='',nm='',ph='';
   else if(sel&&sel.place&&s.places[sel.place]){const p=s.places[sel.place],u=U(p.pic);kindL='place';nm=S.names[sel.place]||'';ph='somewhere';
     body=`<label class="portrait wide" data-act="pick" tabindex="0">${u?`<img alt="" src="${u}">`:'<span>drop a picture of this place</span>'}</label>${u?'<button class="plink" data-act="clearpic">remove picture</button>':''}`}
   else{closeTray();return}
-  tray.innerHTML=`<div class="kind">${kindL}</div><input class="nm" data-f="name" value="${esc(nm)}" placeholder="${ph}" maxlength="60" spellcheck="false" aria-label="Name">${body}<div class="trayfoot"><button data-act="rm">remove ${kindL}</button><button data-act="close">close</button></div>`;
-  tray.classList.add('open');document.body.classList.add('trayopen');if(sel.thing&&s.things[sel.thing].k==='map')setupMap(kd(s.things[sel.thing]))}
-function closeTray(){tray.classList.remove('open');document.body.classList.remove('trayopen')}
+  tray.innerHTML=`<div class="grab" aria-hidden="true"></div><div class="kind">${kindL}</div><input class="nm" data-f="name" value="${esc(nm)}" placeholder="${ph}" maxlength="60" spellcheck="false" aria-label="Name">${body}<div class="trayfoot"><button data-act="rm">remove ${kindL}</button><button data-act="close">close</button></div>`;
+  const key=sel.thing||sel.place;if(key!==trayKey){trayKey=key;sheet(false)}tray.classList.add('open');document.body.classList.add('trayopen');if(sel.thing&&s.things[sel.thing].k==='map')setupMap(kd(s.things[sel.thing]))}
+function closeTray(){trayKey=null;sheet(false);tray.classList.remove('open');document.body.classList.remove('trayopen')}
+let trayKey=null;const phone=()=>matchMedia('(max-width:600px)').matches;
+function sheet(f){tray.classList.toggle('full',!!f);document.body.classList.toggle('trayfull',!!f&&phone());if(!f)tray.scrollTop=0}
+{let g=null;tray.addEventListener('pointerdown',e=>{if(!phone()||!e.target.closest('.grab,.kind'))return;const full=tray.classList.contains('full');
+    g={y:e.clientY,full,moved:false};tray.setPointerCapture(e.pointerId);tray.classList.add('drag')});
+  tray.addEventListener('pointermove',e=>{if(!g)return;const dy=e.clientY-g.y;if(Math.abs(dy)>6)g.moved=true;const h=tray.offsetHeight,peek=parseFloat(getComputedStyle(tray).getPropertyValue('--peek'))||104;
+    const y=Math.min(h,Math.max(0,(g.full?0:h-peek)+dy));tray.style.transform=`translateY(${y}px)`});
+  const end=e=>{if(!g)return;const dy=e.clientY-g.y;tray.classList.remove('drag');tray.style.transform='';
+    if(!g.moved)sheet(!g.full);else if(dy<-40)sheet(true);else if(dy>40){if(g.full)sheet(false);else select(null)}g=null};
+  tray.addEventListener('pointerup',end);tray.addEventListener('pointercancel',end)}
+tray.addEventListener('focusin',e=>{if(phone()&&e.target.matches('textarea,.notes input,.vals'))sheet(true)});
 const curRec=()=>{const s=st();if(sel&&sel.thing&&s.things[sel.thing])return{d:kd(s.things[sel.thing])};if(sel&&sel.place&&s.places[sel.place])return{d:s.places[sel.place]};return null};
 tray.addEventListener('focusin',e=>{if(e.target.matches('input,textarea')&&!editing){snap();editing=true}});
 tray.addEventListener('focusout',()=>{editing=false});
